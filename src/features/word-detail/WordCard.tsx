@@ -58,11 +58,11 @@ function WordMenu({ edit, manage, remove }: Pick<WordCardProps, 'edit' | 'manage
       </button>
       {open && (
         <fieldset className="word-card-options" id="word-card-options" aria-label="单词操作选项">
-          <button type="button" onClick={() => run(edit)}>
-            <Pencil size={14} /> 编辑单词
-          </button>
           <button type="button" onClick={() => run(manage)}>
             <Link2 size={14} /> 管理联系
+          </button>
+          <button type="button" onClick={() => run(edit)}>
+            <Pencil size={14} /> 编辑单词
           </button>
           <button type="button" className="word-delete" onClick={() => run(remove)}>
             <Trash2 size={14} /> 删除单词
