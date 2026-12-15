@@ -26,6 +26,6 @@ test('焦点图的线和关系名位于主副卡片的边框之间', () => {
   assert.deepEqual(line.end, { x: 610, y: 195 })
   assert.deepEqual(line.label, { x: 580, y: 210 })
   for (let n = 0; n <= 6; n++) {
-    assert.equal(new Set(cardPositions(n, false).map(p => `${p.x},${p.y}`)).size, n)
+    assert.equal(new Set(cardPositions(n, false).map((p) => `${p.x},${p.y}`)).size, n)
   }
 })

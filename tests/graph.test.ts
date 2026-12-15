@@ -6,8 +6,15 @@ import { pair, type Word } from '../src/model'
 
 test('二维布局保留示例坐标，并为用户词生成稳定位置', () => {
   const book = seedBook()
-  const word: Word = { id: 'mine', text: 'perigee', senses: [{ pos: 'n.', meaning: '近地点' }],
-    phonetic: '', examples: [], notes: '', mastery: 2 }
+  const word: Word = {
+    id: 'mine',
+    text: 'perigee',
+    senses: [{ pos: 'n.', meaning: '近地点' }],
+    phonetic: '',
+    examples: [],
+    notes: '',
+    mastery: 2,
+  }
   book.words.push(word)
   const [a, b] = pair(word.id, 'seed-latitude')
   book.relations.push({ a, b, name: '' })
@@ -24,10 +31,14 @@ test('二维布局保留示例坐标，并为用户词生成稳定位置', () =>
 
 test('初始视角能在桌面和窄屏尺寸内呈现全部节点', () => {
   const { nodes } = buildGraph(seedBook())
-  for (const size of [{ width: 1320, height: 820 }, { width: 390, height: 844 }]) {
+  for (const size of [
+    { width: 1320, height: 820 },
+    { width: 390, height: 844 },
+  ]) {
     const view = fittedView(nodes, size)
     for (const node of nodes) {
-      const x = node.x * view.k + view.x, y = node.y * view.k + view.y
+      const x = node.x * view.k + view.x,
+        y = node.y * view.k + view.y
       assert.ok(x > 0 && x < size.width && y > 0 && y < size.height)
     }
   }

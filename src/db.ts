@@ -1,6 +1,16 @@
 import Dexie, { type Table } from 'dexie'
 import { seedBook, seedPositions } from './seed'
-import { cleanWord, normalize, pair, parseBackup, type Book, type Mastery, type Relation, type Word, type WordInput } from './model'
+import {
+  cleanWord,
+  normalize,
+  pair,
+  parseBackup,
+  type Book,
+  type Mastery,
+  type Relation,
+  type Word,
+  type WordInput,
+} from './model'
 
 type StoredWord = Word & { spelling: string }
 export class VocabularyDB extends Dexie {
@@ -20,8 +30,18 @@ export class VocabularyDB extends Dexie {
   readBook(): Promise<Book> {
     return this.transaction('r', this.words, this.relations, async () => {
       const [words, relations] = await Promise.all([this.words.toArray(), this.relations.toArray()])
-      return { words: words.map(({ id, text, senses, mastery, phonetic, examples, notes }) =>
-        ({ id, text, senses, mastery, phonetic, examples, notes })), relations }
+      return {
+        words: words.map(({ id, text, senses, mastery, phonetic, examples, notes }) => ({
+          id,
+          text,
+          senses,
+          mastery,
+          phonetic,
+          examples,
+          notes,
+        })),
+        relations,
+      }
     })
   }
 
@@ -31,7 +51,7 @@ export class VocabularyDB extends Dexie {
       const spelling = normalize(clean.text)
       const existing = await this.words.where('spelling').equals(spelling).first()
       if (existing && existing.id !== id) throw new Error('这个单词已经存在，可以在原单词上添加词性和释义。')
-      if (id && !await this.words.get(id)) throw new Error('这个单词已不存在。')
+      if (id && !(await this.words.get(id))) throw new Error('这个单词已不存在。')
       const key = id ?? crypto.randomUUID()
       await this.words.put({ ...clean, id: key, spelling })
       return key
