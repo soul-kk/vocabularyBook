@@ -49,14 +49,14 @@ export function WordEditor({ word, close, save, manage, active }: {
   return <Dialog title={word ? '编辑单词' : '添加单词'} close={dismiss} active={active}>
     <form onSubmit={submit} className="editor">
       <label className="field"><span>单词 <b>*</b></span>
-        <input required data-initial-focus value={input.text} maxLength={100} placeholder="例如 latitude"
+        <input required data-initial-focus value={input.text} maxLength={100}
           onChange={e => change('text', e.target.value)} />
       </label>
       <fieldset className="senses"><legend>词性与中文释义 <b>*</b></legend>
         {input.senses.map((sense, i) => <div className="sense-row" key={i}>
-          <input required aria-label={`词性 ${i + 1}`} placeholder="n. / v. / adj." maxLength={40}
+          <input required aria-label={`词性 ${i + 1}`} maxLength={40}
             value={sense.pos} onChange={e => change('senses', input.senses.map((s, j) => j === i ? { ...s, pos: e.target.value } : s))} />
-          <input required aria-label={`中文释义 ${i + 1}`} placeholder="例如 纬度；自由度" maxLength={300}
+          <input required aria-label={`中文释义 ${i + 1}`} maxLength={300}
             value={sense.meaning} onChange={e => change('senses', input.senses.map((s, j) => j === i ? { ...s, meaning: e.target.value } : s))} />
           {input.senses.length > 1 && <button type="button" className="icon-button" aria-label={`移除第 ${i + 1} 组释义`}
             onClick={() => change('senses', input.senses.filter((_, j) => i !== j))}><X size={16} /></button>}
@@ -66,8 +66,8 @@ export function WordEditor({ word, close, save, manage, active }: {
         </button>
       </fieldset>
       <div className="field-pair">
-        <label className="field"><span>音标 <small>可选</small></span>
-          <input value={input.phonetic} maxLength={100} placeholder="ˈlætɪtjuːd" onChange={e => change('phonetic', e.target.value)} />
+        <label className="field"><span>音标</span>
+          <input value={input.phonetic} maxLength={100} onChange={e => change('phonetic', e.target.value)} />
         </label>
         <label className="field"><span>掌握度</span>
           <select value={input.mastery} onChange={e => change('mastery', Number(e.target.value) as Mastery)}>
@@ -75,11 +75,11 @@ export function WordEditor({ word, close, save, manage, active }: {
           </select>
         </label>
       </div>
-      <label className="field"><span>例句 <small>可选，每行一句</small></span>
-        <textarea rows={2} value={examples} onChange={e => setExamples(e.target.value)} placeholder="写一句能帮你记住它的话…" />
+      <label className="field"><span>例句</span>
+        <textarea rows={2} value={examples} onChange={e => setExamples(e.target.value)} />
       </label>
-      <label className="field"><span>备注 <small>可选</small></span>
-        <textarea rows={2} value={input.notes} onChange={e => change('notes', e.target.value)} placeholder="易混点、联想，或自己的记忆方法…" />
+      <label className="field"><span>备注</span>
+        <textarea rows={2} value={input.notes} onChange={e => change('notes', e.target.value)} />
       </label>
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="dialog-actions">
