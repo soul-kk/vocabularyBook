@@ -2,26 +2,35 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { liveQuery } from 'dexie'
 import { db } from './db'
 import { seedPositions } from './seed'
+import { errorText } from './errorText'
+import { RelationEditor } from './features/relations/RelationEditor'
+import { RelationsManager } from './features/relations/RelationsManager'
+import type { Neighbor } from './features/relations/types'
+import { FocusGraph } from './features/word-detail/FocusGraph'
+import { WordEditor } from './features/word-editor/WordEditor'
 import { normalize, otherEnd, parseBackup, type Backup, type Book, type Word } from './model'
-import { Confirm, errorText, RelationEditor, RelationsManager, WordEditor } from './Editors'
-import { FocusGraph, type Neighbor } from './Focus'
+import { Confirm } from './ui/Confirm'
 import { Overview } from './Overview'
 import { Toolbar } from './Toolbar'
 import { followLink, homePath, usePath, wordKey, wordPath } from './routes'
 
+type RelationSession = { word: Word; fromEditor: boolean } & (
+  | { kind: 'relations' }
+  | { kind: 'connect'; neighbor?: Neighbor }
+  | { kind: 'unlink'; neighbor: Neighbor }
+)
+
 type Modal =
   | { kind: 'add' }
-  | { kind: 'edit' | 'relations' | 'remove'; word: Word }
-  | { kind: 'connect'; word: Word; neighbor?: Neighbor }
-  | { kind: 'unlink'; word: Word; neighbor: Neighbor }
+  | { kind: 'edit' | 'remove'; word: Word }
+  | RelationSession
   | { kind: 'import'; backup: Backup }
   | { kind: 'remove-examples' }
 
 const emptyBook: Book = { words: [], relations: [] }
 
 function editSessionWord(modal: Modal | undefined) {
-  if (modal?.kind === 'edit' || modal?.kind === 'relations' || modal?.kind === 'connect' || modal?.kind === 'unlink')
-    return modal.word
+  if (modal?.kind === 'edit' || (modal && 'fromEditor' in modal && modal.fromEditor)) return modal.word
 }
 
 export default function App() {
@@ -45,6 +54,7 @@ export default function App() {
   const examplesCount = view.words.filter(w => seedPositions.has(w.id)).length
   const closeModal = () => setModal(undefined)
   const add = () => setModal({ kind: 'add' })
+  const manageRelations = (target: Word, fromEditor = false) => setModal({ kind: 'relations', word: target, fromEditor })
   const selectWord = (next: Word) => navigate(wordPath(next.text))
   const selectId = (id: string) => {
     const next = byId.get(id)
@@ -126,30 +136,30 @@ export default function App() {
         <a href={homePath} className="button secondary" onClick={e => followLink(e, () => navigate(homePath))}>返回图谱总览</a>
       </div>}
       {word && <FocusGraph key={word.id} word={word} neighbors={neighbors} select={selectWord} home={() => navigate(homePath)}
-        edit={() => setModal({ kind: 'edit', word })} remove={() => setModal({ kind: 'remove', word })}
+        edit={() => setModal({ kind: 'edit', word })} manage={() => manageRelations(word)} remove={() => setModal({ kind: 'remove', word })}
         speak={() => speak(word)} changeMastery={direction => changeMastery(word, direction)} />}
     </main>
     <div className="notices" role="status">{notice && <span>{notice}</span>}</div>
     {(modal?.kind === 'add' || editingWord) && <WordEditor key={editingWord ? `edit-${editingWord.id}` : 'new'} close={closeModal}
       active={modal?.kind === 'edit' || modal?.kind === 'add'} word={editingWord}
-      manage={editingWord ? () => setModal({ kind: 'relations', word: editingWord }) : undefined}
+      manage={editingWord ? () => manageRelations(editingWord, true) : undefined}
       save={async input => {
         await db.saveWord(input, editingWord?.id)
         setBook(await db.readBook())
         navigate(wordPath(input.text), !!editingWord)
         closeModal(); setNotice(editingWord ? '单词已更新。' : '单词已添加。')
       }} />}
-    {modal?.kind === 'relations' && <RelationsManager word={modal.word} neighbors={neighbors}
-      close={() => setModal({ kind: 'edit', word: modal.word })}
-      add={() => setModal({ kind: 'connect', word: modal.word })}
-      edit={neighbor => setModal({ kind: 'connect', word: modal.word, neighbor })}
-      remove={neighbor => setModal({ kind: 'unlink', word: modal.word, neighbor })} />}
+    {modal?.kind === 'relations' && <RelationsManager word={modal.word} neighbors={neighbors} fromEditor={modal.fromEditor}
+      close={modal.fromEditor ? () => setModal({ kind: 'edit', word: modal.word }) : closeModal}
+      add={() => setModal({ ...modal, kind: 'connect' })}
+      edit={neighbor => setModal({ ...modal, kind: 'connect', neighbor })}
+      remove={neighbor => setModal({ ...modal, kind: 'unlink', neighbor })} />}
     {modal?.kind === 'connect' && <RelationEditor word={modal.word}
       existing={modal.neighbor ? { word: modal.neighbor.word, name: modal.neighbor.relation.name } : undefined}
       available={view.words.filter(w => w.id !== modal.word.id && !neighbors.some(n => n.word.id === w.id))}
-      close={() => setModal({ kind: 'relations', word: modal.word })} save={async (target, name) => {
+      close={() => manageRelations(modal.word, modal.fromEditor)} save={async (target, name) => {
         await db.saveRelation(modal.word.id, target, name, !!modal.neighbor)
-        setModal({ kind: 'relations', word: modal.word })
+        manageRelations(modal.word, modal.fromEditor)
         setNotice(modal.neighbor ? '关系已更新。' : '联系已建立。')
       }} />}
     {modal?.kind === 'remove' && <Confirm title={`删除 ${modal.word.text}？`} destructive actionLabel="删除单词"
@@ -159,9 +169,9 @@ export default function App() {
       }} />}
     {modal?.kind === 'unlink' && <Confirm title="移除这条联系？" destructive actionLabel="移除联系"
       description={`${modal.word.text} 与 ${modal.neighbor.word.text} 将不再相连；两个单词都会保留。`}
-      close={() => setModal({ kind: 'relations', word: modal.word })} action={async () => {
+      close={() => manageRelations(modal.word, modal.fromEditor)} action={async () => {
         await db.removeRelation(modal.word.id, modal.neighbor.word.id)
-        setModal({ kind: 'relations', word: modal.word }); setNotice('联系已移除。')
+        manageRelations(modal.word, modal.fromEditor); setNotice('联系已移除。')
       }} />}
     {modal?.kind === 'import' && <Confirm title="导入备份并替换词库？" destructive actionLabel="替换词库"
       description={`备份含 ${modal.backup.words.length} 个单词和 ${modal.backup.relations.length} 条联系。导入将替换当前词库，建议先导出当前数据。`}

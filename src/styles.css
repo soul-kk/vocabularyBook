@@ -235,8 +235,9 @@ a.button { text-decoration: none; }
 .editor textarea { resize: vertical; }
 .senses { display: grid; min-width: 0; padding: 0; margin: 0; border: 0; gap: 6px; }
 .senses legend { padding: 0 0 5px; }
-.sense-row { display: grid; align-items: center; gap: 6px; grid-template-columns: minmax(74px, .4fr) minmax(0, 1fr) auto; }
-.sense-row .icon-button { width: 25px; }
+.sense-row { display: grid; align-items: start; gap: 6px; grid-template-columns: minmax(108px, .55fr) minmax(0, 1fr) auto; }
+.sense-part { display: grid; min-width: 0; gap: 5px; }
+.sense-row .icon-button { width: 25px; margin-top: 2px; }
 .senses .text-button { justify-self: start; }
 .form-error { margin: 3px 0; color: #a0382e; font-size: 13px; }
 .candidate-list { max-height: 170px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
