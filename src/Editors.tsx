@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link2, Plus, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link2, Pencil, Plus, X } from 'lucide-react'
+import type { Neighbor } from './Focus'
 import { levels, searchWords, type Mastery, type Word, type WordInput } from './model'
 
-export function Dialog({ title, subtitle, close, children }: {
-  title: string; subtitle?: string; close: () => void; children: ReactNode
+export function Dialog({ title, subtitle, close, children, active = true }: {
+  title: string; subtitle?: string; close: () => void; children: ReactNode; active?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   useEffect(() => {
     const node = ref.current
-    if (!node) return
+    if (!node || !active) return
     node.showModal()
     node.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => node.close()
-  }, [])
-  return <dialog ref={ref} className="dialog" aria-labelledby="dialog-title"
+  }, [active])
+  return <dialog ref={ref} className="dialog" aria-labelledby={titleId}
     onCancel={e => { e.preventDefault(); close() }}>
     <div className="dialog-head">
-      <div><h2 id="dialog-title">{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+      <div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
       <button className="icon-button" type="button" onClick={close} aria-label="关闭弹窗"><X size={20} /></button>
     </div>
     {children}
@@ -25,8 +27,8 @@ export function Dialog({ title, subtitle, close, children }: {
 
 export const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。'
 
-export function WordEditor({ word, close, save }: {
-  word?: Word; close: () => void; save: (input: WordInput) => Promise<void>
+export function WordEditor({ word, close, save, manage, active }: {
+  word?: Word; close: () => void; save: (input: WordInput) => Promise<void>; manage?: () => void; active: boolean
 }) {
   const [input, setInput] = useState<WordInput>(() => word ?? {
     text: '', senses: [{ pos: '', meaning: '' }], phonetic: '', examples: [], notes: '', mastery: 0,
@@ -44,7 +46,7 @@ export function WordEditor({ word, close, save }: {
     catch (err) { setError(errorText(err)); setBusy(false) }
   }
   const dismiss = () => { if (!busy) close() }
-  return <Dialog title={word ? '编辑单词' : '添加单词'} close={dismiss}>
+  return <Dialog title={word ? '编辑单词' : '添加单词'} close={dismiss} active={active}>
     <form onSubmit={submit} className="editor">
       <label className="field"><span>单词 <b>*</b></span>
         <input required data-initial-focus value={input.text} maxLength={100} placeholder="例如 latitude"
@@ -81,10 +83,32 @@ export function WordEditor({ word, close, save }: {
       </label>
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="dialog-actions">
+        {manage && <button type="button" className="text-button manage-relations" disabled={busy} onClick={manage}><Link2 size={15} /> 管理联系</button>}
         <button type="button" className="button secondary" onClick={dismiss} disabled={busy}>取消</button>
         <button type="submit" className="button primary" disabled={busy}>{busy ? '保存中…' : '保存单词'}</button>
       </div>
     </form>
+  </Dialog>
+}
+
+export function RelationsManager({ word, neighbors, add, edit, remove, close }: {
+  word: Word; neighbors: Neighbor[]; add: () => void; edit: (neighbor: Neighbor) => void
+  remove: (neighbor: Neighbor) => void; close: () => void
+}) {
+  return <Dialog title="管理联系" subtitle={word.text} close={close}>
+    <div className="manage-list">
+      {neighbors.map(neighbor => <div className="manage-row" key={neighbor.word.id}>
+        <div><strong lang="en">{neighbor.word.text}</strong>
+          {neighbor.relation.name && <small>{neighbor.relation.name}</small>}</div>
+        <button type="button" className="icon-button" aria-label={`编辑与 ${neighbor.word.text} 的关系`} onClick={() => edit(neighbor)}><Pencil size={15} /></button>
+        <button type="button" className="icon-button remove" aria-label={`移除与 ${neighbor.word.text} 的联系`} onClick={() => remove(neighbor)}><X size={15} /></button>
+      </div>)}
+      {neighbors.length === 0 && <p className="empty-inline">还没有关联词。</p>}
+    </div>
+    <div className="dialog-actions">
+      <button type="button" className="button secondary" onClick={close}>返回编辑</button>
+      <button type="button" className="button primary" onClick={add}><Plus size={16} /> 添加联系</button>
+    </div>
   </Dialog>
 }
 

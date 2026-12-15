@@ -1,110 +1,167 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Link2, Pencil, Plus, Trash2, Volume2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, Ellipsis, Minus, Pencil, Plus, Trash2, Volume2 } from 'lucide-react'
 import { levels, type Relation, type Word } from './model'
+import { cardConnection, cardPositions, type Box } from './focusLayout'
+import { followLink, homePath, wordPath } from './routes'
 
 export type Neighbor = { word: Word; relation: Relation }
 
-export function FocusMap({ word, neighbors, onSelect }: {
-  word: Word; neighbors: Neighbor[]; onSelect: (id: string) => void
-}) {
-  const canvas = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(680)
-  const [page, setPage] = useState(0)
+type FocusProps = {
+  word: Word; neighbors: Neighbor[]; select: (word: Word) => void; home: () => void
+  edit: () => void; remove: () => void; speak: () => void
+  changeMastery: (direction: -1 | 1) => void
+}
+
+function ipa(text: string) {
+  return text.startsWith('/') ? text : `/${text}/`
+}
+
+function WordMenu({ edit, remove }: Pick<FocusProps, 'edit' | 'remove'>) {
+  const [open, setOpen] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function run(action: () => void) {
+    setOpen(false)
+    trigger.current?.focus()
+    action()
+  }
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-    if (canvas.current) observer.observe(canvas.current)
-    return () => observer.disconnect()
-  }, [])
-  const compact = width < 510
-  const perPage = compact ? 6 : 10
-  const pages = Math.max(1, Math.ceil(neighbors.length / perPage))
-  const safePage = Math.min(page, pages - 1)
-  const batch = neighbors.slice(safePage * perPage, (safePage + 1) * perPage)
-  let offset = 0
-  if (batch.length === 2) offset = Math.PI / 2.6
-  if (batch.length === 4) offset = Math.PI / 4
-  const points = batch.map((entry, i) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / batch.length + offset
-    const rx = compact ? .32 : .35
-    const ry = compact ? .35 : .33
-    return { ...entry, x: 50 + 100 * Math.cos(angle) * rx, y: 50 + 100 * Math.sin(angle) * ry }
-  })
-  return <div className="focus-map" ref={canvas}>
-    <svg className="radial-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {points.map(p => <line key={p.word.id} x1="50" y1="50" x2={p.x} y2={p.y} vectorEffect="non-scaling-stroke" />)}
-    </svg>
-    <div className="radial-center" lang="en" title={word.text}>
-      <span className="radial-center-dot" /><strong>{word.text}</strong>
-    </div>
-    {points.map(p => <div key={p.word.id}>
-      {p.relation.name && <span className="edge-label" title={p.relation.name}
-        style={{ left: `${50 + (p.x - 50) * .62}%`, top: `${50 + (p.y - 50) * .62}%` }}>{p.relation.name}</span>}
-      <button type="button" className="radial-node" style={{ left: `${p.x}%`, top: `${p.y}%` }}
-        title={p.word.text} onClick={() => onSelect(p.word.id)}>
-        <span className="relation-dot" />
-        <span lang="en">{p.word.text}</span>
-      </button>
-    </div>)}
-    {pages > 1 && <nav className="map-pagination" aria-label="关联图翻页">
-      <button type="button" className="button secondary" disabled={!safePage} onClick={() => setPage(safePage - 1)}>上一组</button>
-      <span>{safePage + 1} / {pages}</span>
-      <button type="button" className="button secondary" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>下一组</button>
-    </nav>}
+    if (!open) return
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false)
+    }
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      setOpen(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', cancel)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', cancel)
+    }
+  }, [open])
+  return <div className="word-card-actions" ref={container}>
+    <button type="button" className="word-more" ref={trigger} aria-label="单词操作" aria-expanded={open}
+      aria-controls={open ? 'word-card-options' : undefined} onClick={() => setOpen(!open)}><Ellipsis size={18} strokeWidth={1.8} /></button>
+    {open && <fieldset className="word-card-options" id="word-card-options" aria-label="单词操作选项">
+      <button type="button" onClick={() => run(edit)}><Pencil size={14} /> 编辑单词</button>
+      <button type="button" className="word-delete" onClick={() => run(remove)}><Trash2 size={14} /> 删除单词</button>
+    </fieldset>}
   </div>
 }
 
-export function WordDetail({ word, neighbors, onSelect, edit, remove, addRelation, editRelation, removeRelation, speak }: {
-  word: Word; neighbors: Neighbor[]; onSelect: (id: string) => void
-  edit: () => void; remove: () => void; addRelation: () => void
-  editRelation: (neighbor: Neighbor) => void; removeRelation: (neighbor: Neighbor) => void
-  speak: () => void
-}) {
-  const level = levels[word.mastery]
-  return <aside className="word-detail" aria-label="单词详情">
-    <div className="detail-top">
-      <h2 lang="en">{word.text}</h2>
-      <div className="detail-actions">
-        <button type="button" className="icon-button" aria-label="编辑单词" title="编辑单词" onClick={edit}><Pencil size={17} /></button>
-        <button type="button" className="icon-button remove" aria-label="删除单词" title="删除单词" onClick={remove}><Trash2 size={17} /></button>
+function MainCard({ word, edit, remove, speak, changeMastery }: Omit<FocusProps, 'neighbors' | 'select' | 'home'>) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const hasExtras = word.examples.length > 0 || Boolean(word.notes)
+  let extrasLabel = '例句'
+  if (word.notes) extrasLabel = word.examples.length ? '例句与备注' : '备注'
+  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [word.id])
+
+  return <article className="word-card word-card-main" aria-label="当前单词">
+    <div className="word-card-content">
+      <h1 ref={heading} tabIndex={-1} lang="en">{word.text}</h1>
+      {word.phonetic && <div className="word-pronounce">
+        <button type="button" className="word-audio" aria-label="播放发音" onClick={speak}><Volume2 size={15} strokeWidth={1.7} /></button>
+        <span className="word-ipa">{ipa(word.phonetic)}</span>
+      </div>}
+      <dl className="word-definitions">{word.senses.map((sense, i) => <div key={i}>
+        <dt>{sense.pos}</dt><dd>{sense.meaning}</dd>
+      </div>)}</dl>
+      {hasExtras && <details className="word-extras">
+        <summary>{extrasLabel}</summary>
+        {word.examples.length > 0 && <ul lang="en">{word.examples.map((example, i) => <li key={i}>{example}</li>)}</ul>}
+        {word.notes && <p>{word.notes}</p>}
+      </details>}
+    </div>
+    <div className="word-card-footer">
+      <div className="word-mastery">
+        <span>掌握度</span>
+        <span className="word-mastery-bars" aria-hidden="true">{levels.map((level, i) =>
+          <i key={level.label} className={i <= word.mastery ? 'filled' : undefined} />)}</span>
+        <span className="word-mastery-value" aria-live="polite">{levels[word.mastery].label}</span>
+      </div>
+      <div className="word-mastery-steps">
+        <button type="button" className="word-step" disabled={word.mastery === 0} aria-label="降低掌握度" onClick={() => changeMastery(-1)}><Minus size={14} /></button>
+        <button type="button" className="word-step" disabled={word.mastery === 3} aria-label="提高掌握度" onClick={() => changeMastery(1)}><Plus size={14} /></button>
       </div>
     </div>
-    <div className="phonetic">
-      {word.phonetic && <span>{word.phonetic.startsWith('/') ? word.phonetic : `/${word.phonetic}/`}</span>}
-      <button type="button" className="icon-button sound" onClick={speak} aria-label="播放发音" title="播放发音"><Volume2 size={17} /></button>
-    </div>
-    <dl className="definitions">{word.senses.map((sense, i) => <div key={i}>
-      <dt>{sense.pos}</dt><dd>{sense.meaning}</dd>
-    </div>)}</dl>
-    <div className="mastery-line"><span>掌握度</span>
-      <div className="mastery-bar" aria-hidden="true">{levels.map((l, i) =>
-        <i key={l.label} style={{ background: i <= word.mastery ? level.color : undefined }} />)}</div>
-      <strong style={{ color: level.color }}>{level.label}</strong>
-    </div>
-    {word.examples.length > 0 && <section className="detail-section">
-      <h3>例句</h3><ul className="examples">{word.examples.map((e, i) => <li lang="en" key={i}>{e}</li>)}</ul>
-    </section>}
-    {word.notes && <section className="detail-section"><h3>备注</h3><p className="word-notes">{word.notes}</p></section>}
-    <section className="detail-section relations">
-      <div className="relation-head">
-        <h3><Link2 size={15} /> 联系 <span>{neighbors.length}</span></h3>
-        <button type="button" className="text-button" onClick={addRelation}><Plus size={15} /> 添加联系</button>
-      </div>
-      {!neighbors.length && <p className="empty-inline">还没有关联词。</p>}
-      {neighbors.map(n => <div className="relation-row" key={n.word.id}>
-        <button type="button" className="relation-word" onClick={() => onSelect(n.word.id)}>
-          <span><strong lang="en">{n.word.text}</strong>
-            {n.relation.name && <small title={n.relation.name}>{n.relation.name}</small>}</span>
-          <ArrowUpRight size={13} />
-        </button>
-        <button type="button" className="icon-button" title="编辑关系" aria-label={`编辑与 ${n.word.text} 的关系`} onClick={() => editRelation(n)}><Pencil size={14} /></button>
-        <button type="button" className="icon-button remove" title="移除联系" aria-label={`移除与 ${n.word.text} 的联系`} onClick={() => removeRelation(n)}><XLink /></button>
-      </div>)}
-    </section>
-  </aside>
+    <WordMenu edit={edit} remove={remove} />
+  </article>
 }
 
-function XLink() {
-  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-    <path d="m4 4 8 8M12 4l-8 8" strokeLinecap="round" />
-  </svg>
+function useGraphMeasurements() {
+  const stage = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ width: 0, height: 0, main: { width: 0, height: 0 }, sides: new Map<string, Box>() })
+  useLayoutEffect(() => {
+    const element = stage.current
+    if (!element) return
+    const size = (card: HTMLElement | null) => ({ width: card?.offsetWidth ?? 0, height: card?.offsetHeight ?? 0 })
+    const measure = () => {
+      const main = size(element.querySelector('.word-card-main'))
+      const sides = new Map([...element.querySelectorAll<HTMLElement>('[data-neighbor]')]
+        .map(card => [card.getAttribute('data-neighbor') ?? '', size(card)]))
+      setBox({ width: element.clientWidth, height: element.clientHeight, main, sides })
+    }
+    const resize = new ResizeObserver(measure)
+    // Reattach observers when pagination swaps cards, and remeasure when a card expands.
+    const observeCards = () => {
+      resize.disconnect()
+      resize.observe(element)
+      for (const card of element.querySelectorAll('.word-card')) resize.observe(card)
+      measure()
+    }
+    const tree = new MutationObserver(observeCards)
+    tree.observe(element, { childList: true })
+    observeCards()
+    return () => { tree.disconnect(); resize.disconnect() }
+  }, [])
+  return { stage, box }
+}
+
+export function FocusGraph(props: FocusProps) {
+  const { word, neighbors, select, home } = props
+  const [page, setPage] = useState(0)
+  const { stage, box } = useGraphMeasurements()
+  const compact = box.width > 0 && box.width <= 680
+  const perPage = box.width >= 1180 ? 6 : 4
+  const pages = Math.max(1, Math.ceil(neighbors.length / perPage))
+  const currentPage = Math.min(page, pages - 1)
+  const batch = neighbors.slice(currentPage * perPage, (currentPage + 1) * perPage)
+    .sort((a, b) => Number(!!b.word.phonetic) - Number(!!a.word.phonetic))
+  const positions = cardPositions(batch.length, compact)
+  const center = { x: box.width / 2, y: box.height * .51 }
+  const points = batch.map((entry, i) => {
+    const position = positions[i]
+    const side = box.sides.get(entry.word.id) ?? { width: 0, height: 0 }
+    const line = cardConnection(center, { x: box.width * position.x / 100, y: box.height * position.y / 100 }, box.main, side)
+    return { ...entry, ...position, line }
+  })
+  const maxSide = Math.max(0, ...Array.from(box.sides.values(), s => s.height))
+  const minScene = Math.max(compact ? 680 : 640, Math.ceil((box.main.height / 2 + maxSide / 2 + 14) / .24))
+
+  return <section className="word-graph" aria-label="单词关系图">
+    <a className="toolbar-button word-back" href={homePath} aria-label="返回图谱总览" onClick={e => followLink(e, home)}><ArrowLeft size={19} strokeWidth={1.65} /></a>
+    <div className="word-graph-stage" ref={stage} style={{ minHeight: minScene }}>
+      <svg className="word-graph-edges" aria-hidden="true">{points.map(({ word: neighbor, line }) =>
+        <line key={neighbor.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} />)}</svg>
+      {points.map(({ word: neighbor, relation, line }) => relation.name && <span className="word-edge-name" key={neighbor.id}
+        style={{ left: line.label.x, top: line.label.y }} title={relation.name}>{relation.name}</span>)}
+      <MainCard word={word} edit={props.edit} remove={props.remove} speak={props.speak} changeMastery={props.changeMastery} />
+      {points.map(({ word: neighbor, x, y }) => <a className="word-card word-card-neighbor" key={neighbor.id}
+        data-neighbor={neighbor.id} href={wordPath(neighbor.text)} style={{ left: `${x}%`, top: `${y}%` }}
+        onClick={event => followLink(event, () => select(neighbor))}>
+        <h2 lang="en">{neighbor.text}</h2>
+        {neighbor.phonetic && <span className="word-ipa">{ipa(neighbor.phonetic)}</span>}
+        <p>{neighbor.senses.map(sense => sense.meaning).join('；')}</p>
+      </a>)}
+      {pages > 1 && <nav className="word-graph-pages" aria-label="关联图翻页">
+        <button type="button" className="button secondary" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一组</button>
+        <span>{currentPage + 1} / {pages}</span>
+        <button type="button" className="button secondary" disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}>下一组</button>
+      </nav>}
+    </div>
+  </section>
 }

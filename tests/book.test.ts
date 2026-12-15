@@ -32,6 +32,27 @@ test('录入、搜索、编辑和重开数据库后保留数据', async () => {
   } finally { await db.delete() }
 })
 
+test('掌握度逐档写入且不会超出四档，保留其他字段', async () => {
+  const name = 'book-test-mastery'
+  const db = new VocabularyDB(name)
+  try {
+    await db.replaceBook(blank)
+    const id = await db.saveWord({ ...entry('anchor'), mastery: 1, notes: '保留备注' })
+    assert.equal(await db.stepMastery(id, -1), 0)
+    assert.equal(await db.stepMastery(id, -1), 0)
+    await Promise.all([db.stepMastery(id, 1), db.stepMastery(id, 1), db.stepMastery(id, 1)])
+    assert.equal(await db.stepMastery(id, 1), 3)
+    await assert.rejects(db.stepMastery('missing', -1), /已不存在/)
+    db.close()
+    const disk = new VocabularyDB(name)
+    try {
+      const [word] = (await disk.readBook()).words
+      assert.equal(word.mastery, 3)
+      assert.equal(word.notes, '保留备注')
+    } finally { disk.close() }
+  } finally { await db.delete() }
+})
+
 test('一对词只存一条无向边，名称可空，删除词时清理两端关系', async () => {
   const db = new VocabularyDB('book-test-relations')
   try {

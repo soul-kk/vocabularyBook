@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { seedBook, seedPositions } from './seed'
-import { cleanWord, normalize, pair, parseBackup, type Book, type Relation, type Word, type WordInput } from './model'
+import { cleanWord, normalize, pair, parseBackup, type Book, type Mastery, type Relation, type Word, type WordInput } from './model'
 
 type StoredWord = Word & { spelling: string }
 export class VocabularyDB extends Dexie {
@@ -20,7 +20,8 @@ export class VocabularyDB extends Dexie {
   readBook(): Promise<Book> {
     return this.transaction('r', this.words, this.relations, async () => {
       const [words, relations] = await Promise.all([this.words.toArray(), this.relations.toArray()])
-      return { words: words.map(({ spelling: _, ...word }) => word), relations }
+      return { words: words.map(({ id, text, senses, mastery, phonetic, examples, notes }) =>
+        ({ id, text, senses, mastery, phonetic, examples, notes })), relations }
     })
   }
 
@@ -34,6 +35,16 @@ export class VocabularyDB extends Dexie {
       const key = id ?? crypto.randomUUID()
       await this.words.put({ ...clean, id: key, spelling })
       return key
+    })
+  }
+
+  async stepMastery(id: string, direction: -1 | 1) {
+    return this.transaction('rw', this.words, async () => {
+      const word = await this.words.get(id)
+      if (!word) throw new Error('这个单词已不存在。')
+      const mastery = Math.max(0, Math.min(3, word.mastery + direction)) as Mastery
+      if (mastery !== word.mastery) await this.words.update(id, { mastery })
+      return mastery
     })
   }
 
